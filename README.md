@@ -13,8 +13,8 @@ Windows GUI helper for Meta Horizon / Quest Link compatibility recovery.
 - Lets the user select a GPU and write that CPU/GPU into Meta's local compatibility lists:
   - `%LOCALAPPDATA%\Oculus\Compatibility.json`
   - `%ProgramFiles%\Meta Horizon\Support\oculus-runtime\Compatibility.json`
-- Creates rollback backups before every write.
-- Can restore a selected backup.
+- Backs up the affected compatibility files and four Link encoder values before each change. Encoder-only snapshots appear as Link / HEVC in the backup list. Missing values are tracked separately from zero. Unexpected registry types stop the operation.
+- Checks all recorded backup inputs before restoring. Existing backups with a registry export are still supported. A later write failure can still leave a partial restore.
 - Can reset Link encoder values to safe HEVC defaults:
   - `HEVC=1`
   - `BitrateMbps=0`
@@ -37,6 +37,11 @@ This is not a system-wide hardware spoofer. It only modifies Meta Horizon Link's
 The 120 Hz headset refresh-rate toggle is still controlled by Meta's device graphics settings. The tool only provides Link streaming parameters and Debug Tool calls that are convenient for a 120 Hz setup.
 
 Writing to Program Files and stopping `OVRService` require administrator rights. The app prompts to relaunch elevated when needed.
+
+## Regression checks
+
+Run `dotnet run --project Tests -c Release` with the .NET 8 SDK on Windows.
+The checks use temporary files, a fake encoder registry and a process stub.
 
 ## Build
 

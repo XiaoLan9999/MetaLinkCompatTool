@@ -44,7 +44,7 @@ public static class CompatibilityService
         }
 
         var targets = new[] { MetaPaths.LocalCompatibilityJson, MetaPaths.RuntimeCompatibilityJson };
-        var backup = BackupStore.CreateSnapshot(cpu, gpu, targets);
+        var backup = BackupStore.CreateSnapshot(cpu, gpu, targets, includeEncoder: setEncoderDefaults);
         var result = new CompatibilityPatchResult { Backup = backup };
 
         foreach (var path in targets)
@@ -67,26 +67,16 @@ public static class CompatibilityService
 
         if (setEncoderDefaults)
         {
-            SetEncoderDefaults();
+            EncoderRegistry.Write(EncoderDefaults);
             result.Messages.Add("Set Link encoder defaults: HEVC=1, BitrateMbps=0, EncodeWidth=0, DBR=0.");
         }
 
         return result;
     }
 
-    public static void SetEncoderDefaults()
-    {
-        using var key = Registry.CurrentUser.CreateSubKey(@"Software\Oculus\RemoteHeadset", writable: true);
-        if (key is null)
-        {
-            throw new InvalidOperationException("Could not open HKCU\\Software\\Oculus\\RemoteHeadset.");
-        }
+    private static readonly EncoderValues EncoderDefaults = new(1, 0, 0, 0);
 
-        key.SetValue("HEVC", 1, RegistryValueKind.DWord);
-        key.SetValue("BitrateMbps", 0, RegistryValueKind.DWord);
-        key.SetValue("EncodeWidth", 0, RegistryValueKind.DWord);
-        key.SetValue("DBR", 0, RegistryValueKind.DWord);
-    }
+    public static BackupSet SetEncoderDefaults() => BackupStore.ApplyEncoderSettings(EncoderDefaults);
 
     public static IReadOnlyList<CompatibilityFileStatus> GetStatus(CpuInfo cpu, GpuInfo gpu)
     {

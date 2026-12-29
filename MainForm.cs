@@ -1340,9 +1340,12 @@ public sealed class MainForm : Form
             return;
         }
 
+        var cpu = _hardware.Cpu;
+        var lockLocal = _lockLocalCheck.Checked;
+        var setDefaults = _encoderDefaultsCheck.Checked;
         RunOperation(T("ApplyStarted"), T("ApplyDone"), () =>
         {
-            var result = CompatibilityService.Apply(_hardware.Cpu, gpu, _lockLocalCheck.Checked, _encoderDefaultsCheck.Checked);
+            var result = CompatibilityService.Apply(cpu, gpu, lockLocal, setDefaults);
             MetaRuntimeService.StartHighwind();
             return result.Messages.Concat([$"{T("BackupCreated")}: {result.Backup.Id}", T("HighwindChecked")]);
         });
@@ -1436,8 +1439,8 @@ public sealed class MainForm : Form
     {
         RunOperation(T("SetEncoder"), T("EncoderSet"), () =>
         {
-            CompatibilityService.SetEncoderDefaults();
-            return [T("EncoderSet")];
+            var backup = CompatibilityService.SetEncoderDefaults();
+            return [$"{T("BackupCreated")}: {backup.Id}", T("EncoderSet")];
         });
     }
 
