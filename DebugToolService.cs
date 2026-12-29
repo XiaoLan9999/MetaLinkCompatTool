@@ -40,15 +40,12 @@ public static class DebugToolService
 
     public static string ApplyLinkSettings(LinkSettings settings)
     {
-        var backup = BackupRemoteHeadsetRegistry();
-        using var key = Registry.CurrentUser.CreateSubKey(RemoteHeadsetKeyPath, writable: true)
-            ?? throw new InvalidOperationException(@"Could not open HKCU\Software\Oculus\RemoteHeadset.");
-
-        key.SetValue("HEVC", settings.Hevc ? 1 : 0, RegistryValueKind.DWord);
-        key.SetValue("BitrateMbps", Clamp(settings.BitrateMbps, 0, 960), RegistryValueKind.DWord);
-        key.SetValue("EncodeWidth", Clamp(settings.EncodeWidth, 0, 5000), RegistryValueKind.DWord);
-        key.SetValue("DBR", settings.DynamicBitrate ? 1 : 0, RegistryValueKind.DWord);
-        return backup;
+        var values = new EncoderValues(
+            settings.Hevc ? 1 : 0,
+            Clamp(settings.BitrateMbps, 0, 960),
+            Clamp(settings.EncodeWidth, 0, 5000),
+            settings.DynamicBitrate ? 1 : 0);
+        return BackupStore.ApplyEncoderSettings(values).Id;
     }
 
     public static void LaunchOculusDebugTool()
@@ -134,15 +131,6 @@ public static class DebugToolService
         {
             try { File.Delete(commandFile); } catch { }
         }
-    }
-
-    private static string BackupRemoteHeadsetRegistry()
-    {
-        var dir = Path.Combine(MetaPaths.BackupRoot, "debugtool-settings");
-        Directory.CreateDirectory(dir);
-        var path = Path.Combine(dir, $"Oculus_RemoteHeadset_{DateTime.Now:yyyyMMdd_HHmmss}.reg");
-        var result = ProcessRunner.Run("reg.exe", $@"export ""HKCU\{RemoteHeadsetKeyPath}"" ""{path}"" /y", TimeSpan.FromSeconds(10));
-        return result.ExitCode == 0 && File.Exists(path) ? path : "";
     }
 
     private static int ReadDWord(RegistryKey? key, string name, int defaultValue)

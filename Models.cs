@@ -30,11 +30,19 @@ public sealed class BackupSet
     public string GpuVendor { get; set; } = "";
     public string GpuPid { get; set; } = "";
     public List<FileBackup> Files { get; set; } = new();
-    public string? RegistryBackupPath { get; set; }
+    public string? RegistryBackupPath { get; set; } // Legacy .reg snapshots
+    public EncoderValues? Encoder { get; set; }
 
     [JsonIgnore]
     public string DisplayName => $"{CreatedAt:yyyy-MM-dd HH:mm:ss}  {GpuName}  {GpuPid}";
 }
+
+// Null means the value did not exist before this operation. Missing fields are invalid.
+public sealed record EncoderValues(
+    [property: JsonRequired] int? Hevc,
+    [property: JsonRequired] int? BitrateMbps,
+    [property: JsonRequired] int? EncodeWidth,
+    [property: JsonRequired] int? Dbr);
 
 public sealed class FileBackup
 {

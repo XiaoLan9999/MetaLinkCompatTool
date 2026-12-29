@@ -23,13 +23,30 @@ public static class BackupStore
     public static void Save(IEnumerable<BackupSet> sets)
     {
         Directory.CreateDirectory(MetaPaths.BackupRoot);
-        File.WriteAllText(MetaPaths.BackupManifestPath, JsonSerializer.Serialize(sets, JsonOptions));
+        var temporary = Path.Combine(MetaPaths.BackupRoot, $"{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.WriteAllText(temporary, JsonSerializer.Serialize(sets, JsonOptions));
+            File.Move(temporary, MetaPaths.BackupManifestPath, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
     }
 
-    public static BackupSet CreateSnapshot(CpuInfo cpu, GpuInfo gpu, IEnumerable<string> targetFiles)
+    public static BackupSet ApplyEncoderSettings(EncoderValues values)
+    {
+        var snapshot = CreateSnapshot(null, null, Array.Empty<string>(), includeEncoder: true);
+        EncoderRegistry.Write(values);
+        return snapshot;
+    }
+
+    public static BackupSet CreateSnapshot(
+        CpuInfo? cpu, GpuInfo? gpu, IEnumerable<string> targetFiles, bool includeEncoder)
     {
         Directory.CreateDirectory(MetaPaths.BackupRoot);
-        var id = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+        var id = $"{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}";
         var dir = Path.Combine(MetaPaths.BackupRoot, id);
         Directory.CreateDirectory(dir);
 
@@ -37,17 +54,18 @@ public static class BackupStore
         {
             Id = id,
             CreatedAt = DateTime.Now,
-            CpuName = cpu.Name,
-            GpuName = gpu.Name,
-            GpuVendor = gpu.Vendor,
-            GpuPid = gpu.Pid
+            CpuName = cpu?.Name ?? "",
+            GpuName = gpu?.Name ?? "Link / HEVC",
+            GpuVendor = gpu?.Vendor ?? "",
+            GpuPid = gpu?.Pid ?? "",
+            Encoder = includeEncoder ? EncoderRegistry.Capture() : null
         };
 
         foreach (var path in targetFiles.Where(File.Exists))
         {
             var item = new FileInfo(path);
             var backupPath = Path.Combine(dir, SafeFileName(path) + ".bak");
-            File.Copy(path, backupPath, overwrite: true);
+            File.Copy(path, backupPath);
             backup.Files.Add(new FileBackup
             {
                 TargetPath = path,
@@ -56,11 +74,8 @@ public static class BackupStore
             });
         }
 
-        var regPath = Path.Combine(dir, "Oculus_RemoteHeadset.reg");
-        if (RegistryExport(@"HKCU\Software\Oculus\RemoteHeadset", regPath))
-        {
-            backup.RegistryBackupPath = regPath;
-        }
+        if (backup.Files.Count == 0 && backup.Encoder is null)
+            throw new IOException("No compatibility files were found to back up.");
 
         var all = Load().ToList();
         all.Insert(0, backup);
@@ -70,13 +85,16 @@ public static class BackupStore
 
     public static void Restore(BackupSet set)
     {
+        // Check every recorded input before the first write, including old manifests.
+        if (set.Files.Count == 0 && set.Encoder is null && string.IsNullOrWhiteSpace(set.RegistryBackupPath))
+            throw new InvalidDataException("The selected backup contains no data.");
+        foreach (var file in set.Files)
+            VerifyReadable(file.BackupPath);
+        if (!string.IsNullOrWhiteSpace(set.RegistryBackupPath))
+            VerifyReadable(set.RegistryBackupPath);
+
         foreach (var file in set.Files)
         {
-            if (!File.Exists(file.BackupPath))
-            {
-                continue;
-            }
-
             var targetDir = Path.GetDirectoryName(file.TargetPath);
             if (!string.IsNullOrWhiteSpace(targetDir))
             {
@@ -94,16 +112,17 @@ public static class BackupStore
             File.SetAttributes(file.TargetPath, attrs);
         }
 
-        if (!string.IsNullOrWhiteSpace(set.RegistryBackupPath) && File.Exists(set.RegistryBackupPath))
-        {
+        if (set.Encoder is not null)
+            EncoderRegistry.Write(set.Encoder);
+        else if (!string.IsNullOrWhiteSpace(set.RegistryBackupPath))
             RegistryImport(set.RegistryBackupPath);
-        }
     }
 
-    private static bool RegistryExport(string key, string path)
+    private static void VerifyReadable(string path)
     {
-        var result = ProcessRunner.Run("reg.exe", $"export \"{key}\" \"{path}\" /y", TimeSpan.FromSeconds(10));
-        return result.ExitCode == 0 && File.Exists(path);
+        using var stream = File.OpenRead(path);
+        if (stream.Length == 0)
+            throw new InvalidDataException($"Empty backup: {path}");
     }
 
     private static void RegistryImport(string path)

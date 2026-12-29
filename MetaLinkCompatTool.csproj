@@ -19,4 +19,7 @@
   <ItemGroup>
     <Content Include="META_FEEDBACK_SUGGESTIONS.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Tests/**/*.cs" />
+  </ItemGroup>
 </Project>
